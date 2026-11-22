@@ -9,7 +9,16 @@ export class WebIDProfile {
 
     constructor(oidcIssuerUrls: string[], storageUrls: string[], inboxUrls: string[]) {
         if (oidcIssuerUrls) {
-            this.oidcIssuers = oidcIssuerUrls.map(url => new URL(url));
+            // A profile may list the same issuer more than once (possibly with
+            // and without a trailing slash); keep the first of each, in order.
+            const seen = new Set<string>();
+            for (const url of oidcIssuerUrls) {
+                const issuer = new URL(url);
+                if (!seen.has(issuer.href)) {
+                    seen.add(issuer.href);
+                    this.oidcIssuers.push(issuer);
+                }
+            }
         }
         if (storageUrls) {
             this.storageUrls = storageUrls.map(url => new URL(url));
@@ -21,7 +30,7 @@ export class WebIDProfile {
 
 
     /**
-     * Get oidcIssuer entries from WebID profile.
+     * Get the distinct oidcIssuer entries from the WebID profile, in profile order.
      */
     getIssuerUrls(): URL[] {
         return this.oidcIssuers;

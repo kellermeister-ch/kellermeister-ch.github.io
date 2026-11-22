@@ -60,7 +60,15 @@ class LandingPage extends BasePage {
     @state()
     private status: SyncStatus = {state: "idle", lastSyncedAt: null, error: null, progress: null};
 
-    private _webIdResolve: ((profile: WebIDProfile | null) => void) | null = null;
+    /**
+     * The distinct OIDC issuers of the WebID being logged in with, while the
+     * user chooses one (only shown when the profile lists more than one).
+     */
+    @state()
+    private issuersToChoose: URL[] | null = null;
+
+    private _webIdResolve: ((login: {profile: WebIDProfile; issuer: URL} | null) => void) | null = null;
+    private _issuerResolve: ((issuer: URL | null) => void) | null = null;
     private _switchResolve: ((choice: IdentitySwitchChoice | null) => void) | null = null;
 
     private cdi: CDI = CDI.getInstance();
@@ -189,6 +197,23 @@ class LandingPage extends BasePage {
                     <img class="lightbox-img" src="/Prozess_Foto.png" />
                 </div>
             ` : ''}
+            ${this.issuersToChoose ? html`
+                <div class="dialog-overlay" @click="${() => this.handleIssuerChoice(null)}">
+                    <div class="dialog" role="dialog" aria-modal="true" aria-label="Anmeldedienst wählen" @click="${(e: Event) => e.stopPropagation()}">
+                        <h2>Anmeldedienst wählen</h2>
+                        <p>Deine WebID nennt mehrere Anmeldedienste. Bei welchem möchtest du dich anmelden?</p>
+                        ${this.issuersToChoose.map(issuer => html`
+                            <div class="dialog-choice">
+                                <button class="dialog-btn dialog-btn-choice" @click="${() => this.handleIssuerChoice(issuer)}">${issuer.host}</button>
+                                <p class="dialog-choice-hint dialog-choice-url">${issuer.href}</p>
+                            </div>
+                        `)}
+                        <div class="dialog-actions">
+                            <button class="dialog-btn dialog-btn-cancel" @click="${() => this.handleIssuerChoice(null)}">Abbrechen</button>
+                        </div>
+                    </div>
+                </div>
+            ` : ''}
             ${this.switchToChoose ? html`
                 <div class="dialog-overlay" @click="${this.handleSwitchCancel}">
                     <div class="dialog" role="dialog" aria-modal="true" aria-label="Andere WebID" @click="${(e: Event) => e.stopPropagation()}">
@@ -298,14 +323,18 @@ class LandingPage extends BasePage {
             this.session = getDefaultSession();
             return;
         }
-        const webIDProfile: WebIDProfile | null = await this.getWebID();
-        console.log("webIDProfile:", webIDProfile);
-        if (webIDProfile) {
-            this.cdi.getSolidService().login(webIDProfile.getIssuerUrls()[0]);
+        const chosen = await this.getWebID();
+        console.log("handleLoginClick: login with", chosen);
+        if (chosen) {
+            this.cdi.getSolidService().login(chosen.issuer);
         }
     }
 
-    private getWebID(): Promise<WebIDProfile | null> {
+    /**
+     * Ask for the WebID and resolve it to its profile and the OIDC issuer to log
+     * in with; null when the user cancels anywhere along the way.
+     */
+    private getWebID(): Promise<{profile: WebIDProfile; issuer: URL} | null> {
         this.webIdHistory = this.loadWebIdHistory();
         this.webIdSelected = this.webIdHistory.length > 0 ? this.webIdHistory[0] : '__new__';
         this.webIdInput = '';
@@ -315,6 +344,20 @@ class LandingPage extends BasePage {
         return new Promise((resolve) => {
             this._webIdResolve = resolve;
         });
+    }
+
+    /** Ask which of several OIDC issuers to log in with; null when the user cancels. */
+    private chooseIssuer(issuers: URL[]): Promise<URL | null> {
+        this.issuersToChoose = issuers;
+        return new Promise((resolve) => {
+            this._issuerResolve = resolve;
+        });
+    }
+
+    private handleIssuerChoice(issuer: URL | null) {
+        this.issuersToChoose = null;
+        this._issuerResolve?.(issuer);
+        this._issuerResolve = null;
     }
 
     /**
@@ -373,8 +416,21 @@ class LandingPage extends BasePage {
             const webID = new URL(input);
             const profile = await this.cdi.getSolidService().getWebIDProfile(webID);
             if (profile) {
+                const issuers = profile.getIssuerUrls();
+                if (issuers.length === 0) {
+                    this.webIdError = 'Dein WebID-Profil nennt keinen Anmeldedienst (solid:oidcIssuer).';
+                    return;
+                }
                 this.saveWebIdToHistory(input);
                 this.showWebIdDialog = false;
+                // Choose the issuer FIRST: cancelling here must not leave an
+                // identity-switch choice recorded below.
+                const issuer = issuers.length === 1 ? issuers[0] : await this.chooseIssuer(issuers);
+                if (!issuer) {
+                    this._webIdResolve?.(null);
+                    this._webIdResolve = null;
+                    return;
+                }
                 // The chosen WebID is known here, BEFORE the OIDC redirect
                 // navigates away — the only point where the choice is genuinely
                 // in advance. Cancelling starts no login and touches nothing.
@@ -383,7 +439,7 @@ class LandingPage extends BasePage {
                     this._webIdResolve = null;
                     return;
                 }
-                this._webIdResolve?.(profile);
+                this._webIdResolve?.({profile, issuer});
                 this._webIdResolve = null;
             } else {
                 this.webIdError = `Kein WebID Profil Dokument gefunden. Ist "${input}" wirklich deine WebID?`;
@@ -803,6 +859,13 @@ class LandingPage extends BasePage {
                     margin: 0;
                     font-size: 13px;
                     color: var(--km-text-muted, #8A8278);
+                }
+
+                /* Issuer dialog: the full issuer URL under its host. */
+                .dialog .dialog-choice-url {
+                    font-family: var(--app-font-family-monospace);
+                    font-size: 12px;
+                    word-break: break-all;
                 }
 
                 /* Version info */
