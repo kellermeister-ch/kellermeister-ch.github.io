@@ -1,7 +1,18 @@
 import {describe, it, expect, vi, afterEach} from "vitest";
 import {HttpOrderConversionService} from "./HttpOrderConversionService.ts";
+import type {OrderConversionSettings} from "../../application/ports/OrderConversionSettings.ts";
 
 const ENDPOINT = "https://convert.example/orders";
+
+/** In-memory settings; mirrors the trimming/clearing of the real implementation. */
+class FakeSettings implements OrderConversionSettings {
+    private key: string | null = null;
+    getApiKey() { return this.key; }
+    setApiKey(key: string | null) { this.key = key?.trim() || null; }
+}
+
+const front = () => new Blob([new Uint8Array([1, 2, 3])]);
+const back = () => new Blob([new Uint8Array([4, 5, 6])]);
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -84,5 +95,60 @@ describe("HttpOrderConversionService", () => {
         const service = new HttpOrderConversionService(ENDPOINT);
 
         await expect(service.convert(new Blob([new Uint8Array([1])]), new Blob([new Uint8Array([2])]))).rejects.toThrow("network down");
+    });
+
+    describe("API key header", () => {
+
+        function sentHeaders(fetchSpy: {mock: {calls: unknown[][]}}, call: number): Headers {
+            return new Headers((fetchSpy.mock.calls[call][1] as RequestInit | undefined)?.headers);
+        }
+
+        it("sends the configured key as X-API-Key and leaves the body unchanged", async () => {
+            const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ttl", {status: 200}));
+            const settings = new FakeSettings();
+            settings.setApiKey("abc123");
+
+            await new HttpOrderConversionService(ENDPOINT, settings).convert(front(), back());
+
+            const headers = sentHeaders(fetchSpy, 0);
+            expect(headers.get("X-API-Key")).toBe("abc123");
+            expect(headers.get("Content-Type")).toBe("application/json");
+            expect(JSON.parse(fetchSpy.mock.calls[0][1]?.body as string)).toEqual({front: "AQID", back: "BAUG"});
+        });
+
+        it("sends no X-API-Key header when no key is configured", async () => {
+            const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("ttl", {status: 200}));
+
+            await new HttpOrderConversionService(ENDPOINT, new FakeSettings()).convert(front(), back());
+            await new HttpOrderConversionService(ENDPOINT).convert(front(), back());
+
+            expect(sentHeaders(fetchSpy, 0).has("X-API-Key")).toBe(false);
+            expect(sentHeaders(fetchSpy, 1).has("X-API-Key")).toBe(false);
+        });
+
+        it("reads the key per request: a changed key applies, a cleared key is no longer sent", async () => {
+            const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("ttl", {status: 200}));
+            const settings = new FakeSettings();
+            const service = new HttpOrderConversionService(ENDPOINT, settings);
+
+            settings.setApiKey("first");
+            await service.convert(front(), back());
+            settings.setApiKey("second");
+            await service.convert(front(), back());
+            settings.setApiKey("");
+            await service.convert(front(), back());
+
+            expect(sentHeaders(fetchSpy, 0).get("X-API-Key")).toBe("first");
+            expect(sentHeaders(fetchSpy, 1).get("X-API-Key")).toBe("second");
+            expect(sentHeaders(fetchSpy, 2).has("X-API-Key")).toBe(false);
+        });
+
+        it("rejects with the status when the key is refused (401)", async () => {
+            vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", {status: 401, statusText: "Unauthorized"}));
+            const settings = new FakeSettings();
+            settings.setApiKey("wrong");
+
+            await expect(new HttpOrderConversionService(ENDPOINT, settings).convert(front(), back())).rejects.toThrow(/401/);
+        });
     });
 });

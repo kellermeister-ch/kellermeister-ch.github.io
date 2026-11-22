@@ -19,6 +19,14 @@ info:
     Note: the client also recognises the reserved configuration value `MOCKED`
     for its endpoint, which bypasses this service entirely and returns a fixed
     built-in order. That is a client-side concern and not part of this API.
+
+
+    Authentication: the client sends an optional API key in the `X-API-Key`
+    header. The user enters it on Kellermeister's profile page; it is stored
+    only on the device. When no key is configured the header is omitted. A
+    deployment may require the key (answering 401/403 without a valid one);
+    when the service is served cross-origin, its CORS preflight response must
+    list `X-API-Key` in `Access-Control-Allow-Headers`.
 servers:
   - url: https://convert.example/
     description: Placeholder — configured via the `VITE_ORDER_CONVERSION_URL` build-time variable.
@@ -31,6 +39,9 @@ paths:
         Accepts the front and back photos of a wine bottle and returns the
         recognised order as RDF Turtle. The path shown here is illustrative;
         the actual path is whatever `VITE_ORDER_CONVERSION_URL` points at.
+      security:
+        - {}
+        - apiKey: []
       requestBody:
         required: true
         content:
@@ -81,6 +92,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '401':
+          description: The deployment requires an API key and none was sent in `X-API-Key`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The API key sent in `X-API-Key` is not valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           description: No order could be recognised from the supplied photos.
           content:
@@ -94,6 +117,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: >
+        Optional API key configured by the user on the profile page. Sent
+        unchanged on every conversion request when set; omitted otherwise.
   schemas:
     ConversionRequest:
       type: object

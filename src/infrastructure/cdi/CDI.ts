@@ -13,6 +13,8 @@ import type {InboxUploader} from "../../application/ports/InboxUploader.ts";
 import {HttpOrderConversionService} from "../http/HttpOrderConversionService.ts";
 import {MockOrderConversionService, MOCKED_CONVERSION_ENDPOINT} from "../http/MockOrderConversionService.ts";
 import type {OrderConversionService} from "../../application/ports/OrderConversionService.ts";
+import type {OrderConversionSettings} from "../../application/ports/OrderConversionSettings.ts";
+import {LocalStorageOrderConversionSettings} from "../local/LocalStorageOrderConversionSettings.ts";
 import type {CellarRepository} from "../../domain/Cellar/CellarRepository.ts";
 import {KellermeisterService} from "../../application/KellermeisterService.ts";
 import {SynchronizeWithPod} from "../../application/sync/SynchronizeWithPod.ts";
@@ -54,6 +56,7 @@ export class CDI {
     private readonly switchIdentity: SwitchIdentity;
     private readonly inboxUploader: InboxUploader;
     private readonly orderConversionService: OrderConversionService;
+    private readonly orderConversionSettings: OrderConversionSettings;
 
     private constructor() {
         this.containers = new PodContainerRegistry();
@@ -93,11 +96,12 @@ export class CDI {
 
         // Turns bottle photos into an order (Turtle) for direct ingestion. The
         // sentinel endpoint `MOCKED` swaps in a fixed built-in order and makes
-        // no network request (demo/offline affordance).
+        // no network request (demo/offline affordance) and ignores the API key.
+        this.orderConversionSettings = new LocalStorageOrderConversionSettings();
         const conversionEndpoint = import.meta.env.VITE_ORDER_CONVERSION_URL;
         this.orderConversionService = conversionEndpoint === MOCKED_CONVERSION_ENDPOINT
             ? new MockOrderConversionService()
-            : new HttpOrderConversionService(conversionEndpoint);
+            : new HttpOrderConversionService(conversionEndpoint, this.orderConversionSettings);
     }
 
     public static getInstance(): CDI {
@@ -145,6 +149,10 @@ export class CDI {
 
     public getOrderConversionService(): OrderConversionService {
         return this.orderConversionService;
+    }
+
+    public getOrderConversionSettings(): OrderConversionSettings {
+        return this.orderConversionSettings;
     }
 
     public getPodContainerRegistry(): PodContainerRegistry {

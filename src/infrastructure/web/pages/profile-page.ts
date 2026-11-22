@@ -187,6 +187,22 @@ class ProfilePage extends BasePage {
                       </span>
                       <kellermeister-button icon="plus" text="neuer Keller" @click="${this.handleNewCellarClick}" size="small" ghost></kellermeister-button>
                   </div>
+                  <div class="group">
+                      <label for="api-key">API-Schlüssel</label>
+                      <div class="value">
+                          <input
+                              id="api-key"
+                              class="api-key-input"
+                              name="order-conversion-api-key"
+                              type="password"
+                              autocomplete="off"
+                              spellcheck="false"
+                              placeholder="Kein Schlüssel"
+                              .value="${this.cdi.getOrderConversionSettings().getApiKey() ?? ''}"
+                              @change="${this.handleApiKeyChange}"
+                          />
+                      </div>
+                  </div>
               </div>
               <div class="section-header"><p>Solid Profil</p></div>
               <div class="card">
@@ -305,6 +321,18 @@ class ProfilePage extends BasePage {
             // Allow re-picking the same files (a change event needs a new value).
             input.value = '';
         }
+    }
+
+    /**
+     * Save the conversion-service API key (device-local, never synced). Fires on
+     * confirmation (blur/Enter), not per keystroke; an empty value clears it.
+     */
+    private handleApiKeyChange(event: Event) {
+        const input = event.target as HTMLInputElement;
+        const settings = this.cdi.getOrderConversionSettings();
+        settings.setApiKey(input.value);
+        // Reflect the stored (trimmed) value.
+        input.value = settings.getApiKey() ?? '';
     }
 
     private handleLogoutClick() {
@@ -457,6 +485,18 @@ class ProfilePage extends BasePage {
                     font-family: var(--app-font-family-monospace);
                     font-size: 11px;
                     word-break: break-all;
+                    color: var(--km-text, #1A1917);
+                }
+
+                .api-key-input {
+                    width: 100%;
+                    box-sizing: border-box;
+                    padding: 6px 10px;
+                    border-radius: 8px;
+                    border: 1px solid var(--km-border, #E4DFD7);
+                    background: var(--km-bg, #F7F5F1);
+                    font-family: var(--app-font-family-monospace);
+                    font-size: 12px;
                     color: var(--km-text, #1A1917);
                 }
 

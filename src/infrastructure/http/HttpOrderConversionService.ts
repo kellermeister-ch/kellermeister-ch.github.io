@@ -3,6 +3,10 @@ import type {
     OrderConversionAvailability,
     OrderConversionDetails,
 } from "../../application/ports/OrderConversionService.ts";
+import type {OrderConversionSettings} from "../../application/ports/OrderConversionSettings.ts";
+
+/** Request header carrying the optional, user-configured API key. */
+export const API_KEY_HEADER = "X-API-Key";
 
 /**
  * HTTP implementation of {@link OrderConversionService}.
@@ -13,10 +17,17 @@ import type {
  * build-time configuration
  * (`VITE_ORDER_CONVERSION_URL`); when it is absent the feature reports itself
  * unavailable rather than attempting a request.
+ *
+ * When the device-local {@link OrderConversionSettings} hold an API key, it is
+ * sent as the `X-API-Key` header. The key is read per request, so a key changed
+ * on the profile page applies to the next conversion without a reload.
  */
 export class HttpOrderConversionService implements OrderConversionService {
 
-    constructor(private readonly endpoint: string | undefined) {
+    constructor(
+        private readonly endpoint: string | undefined,
+        private readonly settings?: OrderConversionSettings,
+    ) {
     }
 
     availability(): OrderConversionAvailability {
@@ -47,9 +58,14 @@ export class HttpOrderConversionService implements OrderConversionService {
         if (typeof details?.quantity === "number") {
             body.quantity = details.quantity;
         }
+        const headers: Record<string, string> = {"Content-Type": "application/json"};
+        const apiKey = this.settings?.getApiKey();
+        if (apiKey) {
+            headers[API_KEY_HEADER] = apiKey;
+        }
         const response = await fetch(this.endpoint as string, {
             method: "POST",
-            headers: {"Content-Type": "application/json"},
+            headers,
             body: JSON.stringify(body),
         });
         if (!response.ok) {

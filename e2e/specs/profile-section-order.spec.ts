@@ -27,6 +27,7 @@ test.describe('Profile page section order', () => {
       'Version',
       'Flaschen',
       'Keller',
+      'API-Schlüssel',
     ]);
     await expect(kellermeisterCard.locator('.cellar-list .cellar-name').first()).toBeVisible();
 
