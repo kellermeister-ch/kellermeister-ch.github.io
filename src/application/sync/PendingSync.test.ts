@@ -93,4 +93,27 @@ describe("PendingSync", () => {
 
         expect(app.isSyncPending()).toBe(false);
     });
+
+    describe("data WebID vs login WebID", () => {
+        const BOB = "https://bob.pod/profile#me";
+        const sessionOf = (webId: string): AuthService => ({
+            isLoggedIn: () => true,
+            getSession: () => ({isLoggedIn: true, webId, fetch}),
+        });
+
+        it("runs in a session of the recorded login WebID", async () => {
+            const app = fakeAppState({webId: ALICE, loginWebId: BOB, syncPending: true});
+            const {reconnect, runs} = countingReconnect();
+            await new PendingSync(sessionOf(BOB), app.store, reconnect, podResolved).run();
+            expect(runs()).toBe(1);
+        });
+
+        it("keeps the request in a session of another WebID", async () => {
+            const app = fakeAppState({webId: ALICE, loginWebId: BOB, syncPending: true});
+            const {reconnect, runs} = countingReconnect();
+            await new PendingSync(sessionOf(ALICE), app.store, reconnect, podResolved).run();
+            expect(runs()).toBe(0);
+            expect(app.isSyncPending()).toBe(true);
+        });
+    });
 });

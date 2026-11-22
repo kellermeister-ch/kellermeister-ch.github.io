@@ -123,7 +123,6 @@ describe("SolidSyncService.replacePod", () => {
             auth,
             () => POD,
             () => pod as unknown as SolidEngine,
-            async () => null,
             () => engine,
         );
         // The new Pod already holds Kellermeister data of its own, and an inbox order.
@@ -233,5 +232,19 @@ describe("SolidSyncService.replacePod", () => {
 
         expect((await SoukaiCellar.all({from: "local://cellars/"})).map((c) => c.getName())).toEqual(["Neu"]);
         expect(await podDocumentUrls()).toEqual([`${INBOX}order-1`]);
+    });
+});
+
+describe("syncUserProfile", () => {
+    it("uses the storage of the container base, whoever the session is", async () => {
+        const {syncUserProfile} = await import("./SolidSyncService.ts");
+        const profile = syncUserProfile("https://bob.pod/profile#me", "https://alice.pod/private/kellermeister/v1/");
+        expect(profile.storageUrls).toEqual(["https://alice.pod/"]);
+        expect(profile.webId).toBe("https://bob.pod/profile#me");
+    });
+
+    it("rejects a base outside the Kellermeister container layout", async () => {
+        const {syncUserProfile} = await import("./SolidSyncService.ts");
+        expect(() => syncUserProfile("https://alice.pod/profile#me", "https://alice.pod/kellermeister/")).toThrow();
     });
 });

@@ -45,27 +45,28 @@ export class SwitchIdentity {
     }
 
     /**
-     * Adopt `webId` as this device's identity. For a different WebID, `choice`
-     * says which data survives and is required. For the same WebID (or a first
-     * use) only the record is written.
+     * Adopt `webId` (the data WebID) as this device's identity, with the session
+     * authenticated as `loginWebId`. For a different data WebID, `choice` says
+     * which data survives and is required. For the same data WebID (or a first
+     * use) only the record is written — including a changed login WebID.
      *
      * Returns whether in-memory state from before the switch is now stale (the
      * local data or the resolved Pod base changed), so the caller reloads.
      */
-    async switchTo(webId: string, choice?: IdentitySwitchChoice): Promise<boolean> {
+    async switchTo(webId: string, loginWebId: string, choice?: IdentitySwitchChoice): Promise<boolean> {
         const check = await this.check(webId);
         if (check.kind === "proceed") {
             await this.dropPendingReplacementOfOtherIdentity(webId);
-            await this.appState.setWebId(webId);
+            await this.record(webId, loginWebId);
             return false;
         }
         if (!choice) {
             throw new Error(`switchTo: switching from ${check.previousWebId} to ${webId} requires a choice`);
         }
         if (choice === "keep-pod") {
-            await this.keepPod(webId);
+            await this.keepPod(webId, loginWebId);
         } else {
-            await this.keepLocal(webId);
+            await this.keepLocal(webId, loginWebId);
         }
         return true;
     }
@@ -78,9 +79,9 @@ export class SwitchIdentity {
      * app dies between the two steps, no record remains and the next login
      * counts as first use — safe, because the data is already gone.
      */
-    private async keepPod(webId: string): Promise<void> {
+    private async keepPod(webId: string, loginWebId: string): Promise<void> {
         await this.localData.wipe();
-        await this.appState.setWebId(webId);
+        await this.record(webId, loginWebId);
     }
 
     /**
@@ -94,7 +95,7 @@ export class SwitchIdentity {
      * and asks again; a repeated "keep-local" keeps the base recorded the first
      * time, because the detach may already have forgotten it.
      */
-    private async keepLocal(webId: string): Promise<void> {
+    private async keepLocal(webId: string, loginWebId: string): Promise<void> {
         const earlier = await this.appState.getPendingPodReplacement();
         const fromBase = earlier?.webId === webId ? earlier.fromBase : this.localData.getPodBase();
         await this.appState.setPendingPodReplacement({webId, fromBase});
@@ -102,7 +103,18 @@ export class SwitchIdentity {
         await this.appState.setLastSyncedAt(null);
         // Complete the replacement with a sync right after login.
         await this.appState.setSyncPending(true);
+        await this.record(webId, loginWebId);
+    }
+
+    /**
+     * Record the data WebID, then the login WebID it is used with (null when
+     * they are the same). If the second write is lost, the session no longer
+     * matches the record: sync stays blocked and the next session establishment
+     * asks to confirm the login WebID again — safe, nothing is lost.
+     */
+    private async record(webId: string, loginWebId: string): Promise<void> {
         await this.appState.setWebId(webId);
+        await this.appState.setLoginWebId(loginWebId === webId ? null : loginWebId);
     }
 
     /**

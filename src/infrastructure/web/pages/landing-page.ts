@@ -6,7 +6,7 @@ import {EVENTS, getDefaultSession, Session} from "@inrupt/solid-client-authn-bro
 import {router} from "../router.ts";
 import {BasePage} from "../common/base-page.ts";
 import {CDI} from "../../cdi/CDI.ts";
-import {resolveKellermeisterContainer} from "../../solid/podContainerResolution.ts";
+import {probeKellermeisterAccess, resolveKellermeisterContainer} from "../../solid/podContainerResolution.ts";
 import type {WebIDProfile} from "../../../domain/Solid/WebIDProfile.ts";
 import '../components/kellermeister-button.ts';
 import '../components/kellermeister-header.ts';
@@ -16,7 +16,7 @@ import type {Cellar} from "../../../domain/Cellar/Cellar.ts";
 import {shouldRememberSync, syncFailureAction} from "../sync-ui-action.ts";
 import type {SyncStatus} from "../../../application/sync/SyncCoordinator.ts";
 import {formatLastSync} from "../components/sync-status-format.ts";
-import type {IdentitySwitchChoice} from "../../../application/ports/AppStateStore.ts";
+import {effectiveLoginWebId, type IdentitySwitchChoice} from "../../../application/ports/AppStateStore.ts";
 
 @customElement('landing-page')
 class LandingPage extends BasePage {
@@ -66,6 +66,16 @@ class LandingPage extends BasePage {
      */
     @state()
     private issuersToChoose: URL[] | null = null;
+
+    /**
+     * The typed (data) WebID and the different WebID the identity provider
+     * authenticated, while the user decides whether to go on (see
+     * confirmLoginWebId).
+     */
+    @state()
+    private loginMismatch: {dataWebId: string; loginWebId: string} | null = null;
+
+    private _mismatchResolve: ((proceed: boolean) => void) | null = null;
 
     private _webIdResolve: ((login: {profile: WebIDProfile; issuer: URL} | null) => void) | null = null;
     private _issuerResolve: ((issuer: URL | null) => void) | null = null;
@@ -134,54 +144,121 @@ class LandingPage extends BasePage {
 
     async sessionChangedCallback(session: Session) {
         if (session.info.isLoggedIn && session.info.webId != null) {
-            console.log("sessionChangedCallback: fetched user session with WebId:", session.info.webId);
-            // Authoritative identity check, BEFORE the session is used (before the
-            // container is resolved and before any sync): the identity provider may
-            // authenticate a WebID other than the one typed, and a restored session
-            // never passes through the login dialog. This also records the WebID —
-            // it must NOT be written independently, or the next switch would be
-            // undetectable.
-            if (!await this.adoptIdentity(session.info.webId)) {
+            const loginWebId = session.info.webId;
+            const appState = this.cdi.getAppStateStore();
+            // The data WebID — whose Pod is used and to whom the local data
+            // belongs — is the one the user typed (kept across the redirect), or
+            // for a restored session the recorded one. The identity provider may
+            // have authenticated someone else (loginWebId).
+            const dataWebId = (await appState.getPendingLogin())?.webId
+                ?? await appState.getWebId()
+                ?? loginWebId;
+            console.log(`sessionChangedCallback: data WebID ${dataWebId}, logged in as ${loginWebId}`);
+
+            // Everything below up to adoptIdentity runs BEFORE any local data is
+            // changed, so declining or a refused access leaves everything as it was.
+            if (!await this.confirmLoginWebId(dataWebId, loginWebId)) {
+                await this.abortLogin();
                 return;
             }
-            const webIDProfile: WebIDProfile | null = await this.cdi.getSolidService().getWebIDProfile(new URL(session.info.webId));
-            if (webIDProfile) {
-                if (webIDProfile.getStorageUrls().length === 1) {
-                    this.session = session;
-                    this.isLoggedIn = session.info.isLoggedIn;
-                    // Resolve (provision if missing) the Pod container. This does
-                    // NOT sync: a restored session is not a request to sync, so a
-                    // reload stays local. Only a remembered request (the user
-                    // pressed Sync, which sent them through login) runs here —
-                    // this is where a first login first learns the container base.
-                    const storageRoot = webIDProfile.getStorageUrls()[0].toString();
-                    const base = await resolveKellermeisterContainer(
-                        storageRoot,
-                        this.cdi.getSolidService().getAuthenticatedFetch(),
-                        () => this.cdi.getCellarRepository().ensureWellKnownCellars(),
-                    );
-                    this.cdi.setPodContainerBase(base);
-                    await this.cdi.getPendingSync().run();
-                    this.loadCellars();
-                }
-                else if (webIDProfile.getStorageUrls().length === 0) {
-                    alert("Das WebID Profil enthält keine Storage URL.");
-                    this.cdi.getSolidService().logout();
-                } else {
-                    alert("Das WebID Profil enthält mehrere Storage URLs: " + webIDProfile.getStorageUrls());
-                    this.cdi.getSolidService().logout();
-                }
-             } else {
-                console.log("sessionChangedCallback: failed to find storage");
+            const webIDProfile: WebIDProfile | null = await this.cdi.getSolidService().getWebIDProfile(new URL(dataWebId));
+            if (!webIDProfile) {
+                console.log("sessionChangedCallback: failed to read the profile of", dataWebId);
                 alert("No storage found in Pod, you will not be able to store any data.");
-                this.cdi.getSolidService().logout();
+                await this.abortLogin();
                 Router.go(router.urlForName('landing-page'));
+                return;
             }
+            const storages = webIDProfile.getStorageUrls();
+            if (storages.length !== 1) {
+                alert(storages.length === 0
+                    ? "Das WebID Profil enthält keine Storage URL."
+                    : "Das WebID Profil enthält mehrere Storage URLs: " + storages);
+                await this.abortLogin();
+                return;
+            }
+            const storageRoot = storages[0].toString();
+            const authenticatedFetch = this.cdi.getSolidService().getAuthenticatedFetch();
+            if (!await this.hasKellermeisterAccess(storageRoot, authenticatedFetch, dataWebId, loginWebId)) {
+                await this.abortLogin();
+                return;
+            }
+            // Authoritative identity check, BEFORE the session is used (before the
+            // container is resolved and before any sync). This also records the
+            // data and login WebIDs — they must NOT be written independently, or
+            // the next switch would be undetectable.
+            if (!await this.adoptIdentity(dataWebId, loginWebId)) {
+                return;
+            }
+            await appState.setPendingLogin(null);
+            this.session = session;
+            this.isLoggedIn = session.info.isLoggedIn;
+            // Resolve (provision if missing) the Pod container. This does
+            // NOT sync: a restored session is not a request to sync, so a
+            // reload stays local. Only a remembered request (the user
+            // pressed Sync, which sent them through login) runs here —
+            // this is where a first login first learns the container base.
+            const base = await resolveKellermeisterContainer(
+                storageRoot,
+                authenticatedFetch,
+                () => this.cdi.getCellarRepository().ensureWellKnownCellars(),
+            );
+            this.cdi.setPodContainerBase(base);
+            await this.cdi.getPendingSync().run();
+            this.loadCellars();
         } else {
             this.isLoggedIn = false;
             console.log("sessionChangedCallback: logout");
             Router.go(router.urlForName('landing-page'));
         }
+    }
+
+    /**
+     * When the identity provider authenticated a different WebID than the data
+     * WebID, ask whether to use the data WebID's Pod as that login WebID. A pair
+     * already recorded (confirmed earlier) is not asked again.
+     */
+    private async confirmLoginWebId(dataWebId: string, loginWebId: string): Promise<boolean> {
+        if (loginWebId === dataWebId) {
+            return true;
+        }
+        const appState = this.cdi.getAppStateStore();
+        if (await appState.getWebId() === dataWebId && await effectiveLoginWebId(appState) === loginWebId) {
+            return true;
+        }
+        this.loginMismatch = {dataWebId, loginWebId};
+        return new Promise((resolve) => {
+            this._mismatchResolve = resolve;
+        });
+    }
+
+    private handleMismatchChoice(proceed: boolean) {
+        this.loginMismatch = null;
+        this._mismatchResolve?.(proceed);
+        this._mismatchResolve = null;
+    }
+
+    /**
+     * Whether the session may use the Kellermeister container in the data
+     * WebID's storage. Says why when it may not (or when that cannot be checked).
+     */
+    private async hasKellermeisterAccess(storageRoot: string, authenticatedFetch: typeof fetch, dataWebId: string, loginWebId: string): Promise<boolean> {
+        try {
+            if (await probeKellermeisterAccess(storageRoot, authenticatedFetch) === "ok") {
+                return true;
+            }
+            alert(`${loginWebId} hat keinen Zugriff auf den Kellermeister-Speicher von ${dataWebId}.`);
+        } catch (error) {
+            console.error("hasKellermeisterAccess: probe failed", error);
+            alert(`Der Zugriff auf den Pod von ${dataWebId} konnte nicht geprüft werden. Bitte melde dich erneut an.`);
+        }
+        return false;
+    }
+
+    /** End a login that is not adopted: forget the typed WebID and log out. */
+    private async abortLogin(): Promise<void> {
+        await this.cdi.getAppStateStore().setPendingLogin(null);
+        await this.cdi.getSolidService().logout();
     }
 
     loadCellars() {
@@ -195,6 +272,19 @@ class LandingPage extends BasePage {
             ${this.showImageLightbox ? html`
                 <div class="lightbox-overlay" @click="${() => this.showImageLightbox = false}">
                     <img class="lightbox-img" src="/Prozess_Foto.png" />
+                </div>
+            ` : ''}
+            ${this.loginMismatch ? html`
+                <div class="dialog-overlay" @click="${() => this.handleMismatchChoice(false)}">
+                    <div class="dialog" role="dialog" aria-modal="true" aria-label="Andere Anmeldung" @click="${(e: Event) => e.stopPropagation()}">
+                        <h2>Andere Anmeldung</h2>
+                        <p>Du bist als <strong>${this.loginMismatch.loginWebId}</strong> angemeldet, nicht als die eingegebene WebID.</p>
+                        <p>Daten von <strong>${this.loginMismatch.dataWebId}</strong> verwenden? Das ist nur möglich, wenn dessen Pod dieser Anmeldung Zugriff gewährt.</p>
+                        <div class="dialog-actions">
+                            <button class="dialog-btn dialog-btn-cancel" @click="${() => this.handleMismatchChoice(false)}">Abmelden</button>
+                            <button class="dialog-btn dialog-btn-ok" @click="${() => this.handleMismatchChoice(true)}">Daten verwenden</button>
+                        </div>
+                    </div>
                 </div>
             ` : ''}
             ${this.issuersToChoose ? html`
@@ -439,6 +529,9 @@ class LandingPage extends BasePage {
                     this._webIdResolve = null;
                     return;
                 }
+                // Keep the typed WebID across the OIDC redirect: it decides whose
+                // Pod is used, whoever the identity provider authenticates.
+                await this.cdi.getAppStateStore().setPendingLogin({webId: input});
                 this._webIdResolve?.({profile, issuer});
                 this._webIdResolve = null;
             } else {
@@ -468,7 +561,7 @@ class LandingPage extends BasePage {
      * re-initialised by hand: the startup path is the one exercised on every
      * visit. Cancelling does NOT adopt the session: log out and keep the data.
      */
-    private async adoptIdentity(webId: string): Promise<boolean> {
+    private async adoptIdentity(webId: string, loginWebId: string): Promise<boolean> {
         const appState = this.cdi.getAppStateStore();
         const check = await this.cdi.getSwitchIdentity().check(webId);
         if (check.kind === "proceed") {
@@ -478,7 +571,7 @@ class LandingPage extends BasePage {
             if (await appState.getIdentitySwitchChoice()) {
                 await appState.setIdentitySwitchChoice(null);
             }
-            await this.cdi.getSwitchIdentity().switchTo(webId);
+            await this.cdi.getSwitchIdentity().switchTo(webId, loginWebId);
             return true;
         }
         const remembered = await appState.getIdentitySwitchChoice();
@@ -487,11 +580,11 @@ class LandingPage extends BasePage {
             : await this.chooseIdentitySwitch(webId, check.previousWebId);
         if (!choice) {
             await appState.setIdentitySwitchChoice(null);
-            this.cdi.getSolidService().logout();
+            await this.abortLogin();
             return false;
         }
         try {
-            await this.cdi.getSwitchIdentity().switchTo(webId, choice);
+            await this.cdi.getSwitchIdentity().switchTo(webId, loginWebId, choice);
             await appState.setIdentitySwitchChoice(null);
         } catch (error) {
             // Deleting the local data can fail while another tab of the app
@@ -501,9 +594,11 @@ class LandingPage extends BasePage {
             alert(choice === "keep-pod"
                 ? "Die lokalen Daten konnten nicht gelöscht werden. Bitte schliesse andere offene Tabs von Kellermeister und melde dich erneut an."
                 : "Die lokalen Daten konnten nicht für die neue WebID übernommen werden. Bitte melde dich erneut an.");
-            this.cdi.getSolidService().logout();
+            await this.abortLogin();
             return false;
         }
+        // The switch recorded the data WebID; the typed one is no longer needed.
+        await appState.setPendingLogin(null);
         window.location.reload();
         return false; // the reload takes over; do not continue with stale state
     }

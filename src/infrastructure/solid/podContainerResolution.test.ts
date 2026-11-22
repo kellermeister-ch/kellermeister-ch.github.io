@@ -13,7 +13,7 @@ vi.mock("@inrupt/solid-client", () => ({
     createContainerAt: (...args: unknown[]) => createContainerAt(...args),
 }));
 
-const {resolveKellermeisterContainer} = await import("./podContainerResolution.ts");
+const {resolveKellermeisterContainer, probeKellermeisterAccess} = await import("./podContainerResolution.ts");
 
 const fakeFetch = (async () => new Response()) as unknown as typeof fetch;
 
@@ -51,5 +51,48 @@ describe("resolveKellermeisterContainer", () => {
         const base = await resolveKellermeisterContainer("https://alice.pod", fakeFetch);
         expect(base).toBe("https://alice.pod/private/kellermeister/v1/");
         expect(createContainerAt).not.toHaveBeenCalled();
+    });
+});
+
+describe("probeKellermeisterAccess", () => {
+    const CONTAINER = "https://alice.pod/private/kellermeister/v1/";
+    const PRIVATE = "https://alice.pod/private/";
+
+    /** A fetch answering per URL with the given status, recording the URLs asked. */
+    function statusFetch(statuses: Record<string, number>): {fetch: typeof fetch; urls: string[]} {
+        const urls: string[] = [];
+        const f = (async (url: string) => {
+            urls.push(url);
+            return new Response(null, {status: statuses[url] ?? 500});
+        }) as unknown as typeof fetch;
+        return {fetch: f, urls};
+    }
+
+    it("is ok when the container is readable", async () => {
+        const {fetch, urls} = statusFetch({[CONTAINER]: 200});
+        expect(await probeKellermeisterAccess("https://alice.pod/", fetch)).toBe("ok");
+        expect(urls).toEqual([CONTAINER]);
+    });
+
+    it("falls back to the private space when the container does not exist yet", async () => {
+        const {fetch, urls} = statusFetch({[CONTAINER]: 404, [PRIVATE]: 200});
+        expect(await probeKellermeisterAccess("https://alice.pod", fetch)).toBe("ok");
+        expect(urls).toEqual([CONTAINER, PRIVATE]);
+    });
+
+    it("is ok when neither exists (nothing refused)", async () => {
+        const {fetch} = statusFetch({[CONTAINER]: 404, [PRIVATE]: 404});
+        expect(await probeKellermeisterAccess("https://alice.pod/", fetch)).toBe("ok");
+    });
+
+    it.each([401, 403])("is denied when the container answers %i", async (status) => {
+        const {fetch, urls} = statusFetch({[CONTAINER]: status});
+        expect(await probeKellermeisterAccess("https://alice.pod/", fetch)).toBe("denied");
+        expect(urls).toEqual([CONTAINER]);
+    });
+
+    it("is denied when the private space refuses access", async () => {
+        const {fetch} = statusFetch({[CONTAINER]: 404, [PRIVATE]: 403});
+        expect(await probeKellermeisterAccess("https://alice.pod/", fetch)).toBe("denied");
     });
 });

@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import {describe, it, expect, beforeEach} from "vitest";
 import {IndexedDbAppStateStore} from "./IndexedDbAppStateStore.ts";
+import {effectiveLoginWebId} from "../../application/ports/AppStateStore.ts";
 
 function freshDb(): Promise<void> {
     return new Promise((resolve) => {
@@ -34,6 +35,30 @@ describe("IndexedDbAppStateStore", () => {
     it("round-trips the WebID", async () => {
         await store.setWebId("https://alice.pod/profile#me");
         expect(await store.getWebId()).toBe("https://alice.pod/profile#me");
+    });
+
+    it("round-trips and clears the login WebID", async () => {
+        expect(await store.getLoginWebId()).toBeNull();
+        await store.setLoginWebId("https://bob.pod/profile#me");
+        expect(await new IndexedDbAppStateStore().getLoginWebId()).toBe("https://bob.pod/profile#me");
+        await store.setLoginWebId(null);
+        expect(await store.getLoginWebId()).toBeNull();
+    });
+
+    it("round-trips and clears the pending login (survives the login redirect)", async () => {
+        expect(await store.getPendingLogin()).toBeNull();
+        await store.setPendingLogin({webId: "https://alice.pod/profile#me"});
+        expect(await new IndexedDbAppStateStore().getPendingLogin()).toEqual({webId: "https://alice.pod/profile#me"});
+        await store.setPendingLogin(null);
+        expect(await store.getPendingLogin()).toBeNull();
+    });
+
+    it("effective login WebID: the recorded login WebID, else the data WebID (older devices)", async () => {
+        expect(await effectiveLoginWebId(store)).toBeNull();
+        await store.setWebId("https://alice.pod/profile#me");
+        expect(await effectiveLoginWebId(store)).toBe("https://alice.pod/profile#me");
+        await store.setLoginWebId("https://bob.pod/profile#me");
+        expect(await effectiveLoginWebId(store)).toBe("https://bob.pod/profile#me");
     });
 
     it("round-trips the last sync date (Date in -> Date out)", async () => {

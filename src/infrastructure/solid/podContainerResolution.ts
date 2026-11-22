@@ -30,6 +30,38 @@ export async function resolveKellermeisterContainer(
     return base;
 }
 
+/** Whether the session may use the Kellermeister container under a storage root. */
+export type KellermeisterAccess = "ok" | "denied";
+
+/**
+ * Check, without writing anything, whether the authenticated session is refused
+ * access to the Kellermeister container under `storageRoot` — e.g. when it is
+ * authenticated as a different WebID than the one whose Pod is used.
+ *
+ * Reads the container; if it does not exist yet (404), reads the private space
+ * that would hold it instead. 401/403 on either means "denied"; anything else
+ * counts as accessible — a later refusal to write surfaces when provisioning or
+ * syncing. Network errors propagate.
+ */
+export async function probeKellermeisterAccess(
+    storageRoot: string,
+    authenticatedFetch: typeof fetch,
+): Promise<KellermeisterAccess> {
+    const root = ensureTrailingSlash(storageRoot);
+    const read = (url: string) => authenticatedFetch(url, {method: "GET", headers: {Accept: "text/turtle"}});
+    const isDenied = (status: number) => status === 401 || status === 403;
+
+    const container = await read(`${root}${POD_CONTAINER_PATH}`);
+    if (isDenied(container.status)) {
+        return "denied";
+    }
+    if (container.status !== 404) {
+        return "ok";
+    }
+    const privateSpace = `${root}${POD_CONTAINER_PATH.split("/")[0]}/`;
+    return isDenied((await read(privateSpace)).status) ? "denied" : "ok";
+}
+
 async function ensureContainer(url: string, authenticatedFetch: typeof fetch): Promise<void> {
     try {
         await getSolidDataset(url, {fetch: authenticatedFetch});

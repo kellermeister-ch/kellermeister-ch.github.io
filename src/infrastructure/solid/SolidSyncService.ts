@@ -1,5 +1,5 @@
 import {Container, getEngine, MigrateLocalUrls, SolidEngine, Sync, TypeIndex, TypeRegistration, type Engine, type ManagesContainers, type ManagesDocuments, type PurgesMetadata} from "soukai-bis";
-import {fetchLoginUserProfile, turtleToQuadsSync, type SolidUserProfile} from "@noeldemartin/solid-utils";
+import {turtleToQuadsSync, type SolidUserProfile} from "@noeldemartin/solid-utils";
 import type {Literal, Term} from "@rdfjs/types";
 import type {AuthService, SolidSession} from "../../application/ports/AuthService.ts";
 import {initialSyncProgress, type SyncService, type SyncOutcome, type SyncProgress, type SyncProgressListener} from "../../application/ports/SyncService.ts";
@@ -49,13 +49,25 @@ export const APPLICATION_MODELS = [
  *      soukai-bis's `Sync` job (operation-log + type-index driven). Last-write and
  *      soft-delete (tombstone) propagation are handled by the job.
  */
+/**
+ * The `SolidUserProfile` handed to soukai-bis's `Sync`, built from the resolved
+ * container base rather than fetched: Sync only uses its storage (to push from,
+ * and to place the registered containers) — we always pass the type index — and
+ * that storage is the one the base was resolved under.
+ */
+export function syncUserProfile(webId: string, base: string): SolidUserProfile {
+    if (!base.endsWith(POD_CONTAINER_PATH)) {
+        throw new Error(`Cannot synchronize: ${base} is not a Kellermeister container base.`);
+    }
+    const storageRoot = base.slice(0, -POD_CONTAINER_PATH.length);
+    return {webId, storageUrls: [storageRoot], cloaked: false, writableProfileUrl: null};
+}
+
 export class SolidSyncService implements SyncService {
 
     /**
      * @param remoteEngine builds the engine used for Pod reads/writes. Defaults to
      *   `SolidEngine` over the authenticated fetch; overridable in tests.
-     * @param fetchProfile loads the `SolidUserProfile` Sync needs (storage roots,
-     *   type-index location). Defaults to solid-utils; overridable in tests.
      * @param localEngine the local (IndexedDB) engine. Defaults to the global
      *   engine; overridable in tests.
      */
@@ -63,8 +75,6 @@ export class SolidSyncService implements SyncService {
         private readonly auth: AuthService,
         private readonly podBase: () => string | null,
         private readonly remoteEngine: (session: SolidSession) => SolidEngine = (session) => new SolidEngine({fetch: session.fetch}),
-        private readonly fetchProfile: (session: SolidSession) => Promise<SolidUserProfile | null> =
-            (session) => fetchLoginUserProfile(session.webId as string, {fetch: session.fetch}),
         private readonly localEngine: () => LocalEngine = () => getEngine() as LocalEngine,
     ) {
     }
@@ -126,11 +136,12 @@ export class SolidSyncService implements SyncService {
         if (!base) {
             throw new Error("Cannot synchronize before the Pod container is resolved.");
         }
+        // Sync pushes from the profile's first storage and places the registered
+        // containers under it. That must be the storage of the Pod in use — the
+        // data WebID's, from which the container base was resolved — NOT the
+        // session WebID's: the session may be authenticated as another WebID.
         report({step: "profile"});
-        const profile = await this.fetchProfile(session);
-        if (!profile) {
-            throw new Error("Cannot synchronize: could not load the Solid user profile.");
-        }
+        const profile = syncUserProfile(session.webId, base);
 
         const localEngine = this.localEngine();
         const remoteEngine = this.remoteEngine(session);

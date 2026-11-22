@@ -66,7 +66,7 @@ describe("WebID switch", () => {
 
     it("removes the previous identity's cellars and bottles, and rebuilds the well-known cellars", async () => {
         // --- Alice's device: log in, create data ---
-        await identity.switchTo(ALICE);
+        await identity.switchTo(ALICE, ALICE);
         const products = new SoukaiProductRepository(() => null);
         const cellars = new SoukaiCellarRepository(() => null);
         const bottles = new SoukaiBottleRepository(() => null, products);
@@ -80,7 +80,7 @@ describe("WebID switch", () => {
 
         // --- Bob logs in on the same device ---
         expect(await identity.check(BOB)).toEqual({kind: "choice-required", previousWebId: ALICE});
-        expect(await identity.switchTo(BOB, "keep-pod")).toBe(true);
+        expect(await identity.switchTo(BOB, BOB, "keep-pod")).toBe(true);
 
         // --- Nothing of Alice's is readable, and the store still works ---
         const bobCellars = new SoukaiCellarRepository(() => null);
@@ -102,13 +102,13 @@ describe("WebID switch", () => {
     });
 
     it("hands the local data to the new identity when keeping it", async () => {
-        await identity.switchTo(ALICE);
+        await identity.switchTo(ALICE, ALICE);
         registry.set("https://alice.pod/private/kellermeister/v1/");
         await appState.setLastSyncedAt(new Date("2026-10-01T00:00:00Z"));
         const cellars = new SoukaiCellarRepository(() => null);
         await cellars.createCellar("Alices Keller");
 
-        expect(await identity.switchTo(BOB, "keep-local")).toBe(true);
+        expect(await identity.switchTo(BOB, BOB, "keep-local")).toBe(true);
 
         // The data stays, detached from Alice's Pod, and Bob owns it.
         expect((await new SoukaiCellarRepository(() => null).fetchCellars()).map((c) => c.getName())).toContain("Alices Keller");
@@ -127,18 +127,18 @@ describe("WebID switch", () => {
         await cellars.createCellar("Vor dem Login");
 
         expect(await identity.check(ALICE)).toEqual({kind: "proceed"});
-        expect(await identity.switchTo(ALICE)).toBe(false);
+        expect(await identity.switchTo(ALICE, ALICE)).toBe(false);
 
         const names = (await new SoukaiCellarRepository(() => null).fetchCellars()).map((c) => c.getName());
         expect(names).toContain("Vor dem Login");
     });
 
     it("keeps the data when the same WebID logs in again", async () => {
-        await identity.switchTo(ALICE);
+        await identity.switchTo(ALICE, ALICE);
         const cellars = new SoukaiCellarRepository(() => null);
         await cellars.createCellar("Alices Keller");
 
-        expect(await identity.switchTo(ALICE)).toBe(false);
+        expect(await identity.switchTo(ALICE, ALICE)).toBe(false);
 
         const names = (await new SoukaiCellarRepository(() => null).fetchCellars()).map((c) => c.getName());
         expect(names).toContain("Alices Keller");

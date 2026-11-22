@@ -1,9 +1,11 @@
-import type {AppStateStore, IdentitySwitchDecision, PendingPodReplacement} from "../../application/ports/AppStateStore.ts";
+import type {AppStateStore, IdentitySwitchDecision, PendingLogin, PendingPodReplacement} from "../../application/ports/AppStateStore.ts";
 
 /** The app-state database name; shared with the local-data wipe. */
 export const APP_STATE_DB_NAME = "kellermeister-appstate";
 const STORE = "appState";
 const KEY_WEBID = "webId";
+const KEY_LOGIN_WEBID = "loginWebId";
+const KEY_PENDING_LOGIN = "pendingLogin";
 const KEY_LAST_SYNCED_AT = "lastSyncedAt";
 const KEY_SYNC_PENDING = "syncPending";
 const KEY_SWITCH_CHOICE = "confirmedIdentitySwitch";
@@ -78,6 +80,24 @@ export class IndexedDbAppStateStore implements AppStateStore {
 
     async setWebId(webId: string): Promise<void> {
         await this.put(KEY_WEBID, webId);
+    }
+
+    async getLoginWebId(): Promise<string | null> {
+        const value = await this.get(KEY_LOGIN_WEBID);
+        return typeof value === "string" && value ? value : null;
+    }
+
+    async setLoginWebId(webId: string | null): Promise<void> {
+        await this.put(KEY_LOGIN_WEBID, webId);
+    }
+
+    async getPendingLogin(): Promise<PendingLogin | null> {
+        const value = await this.get(KEY_PENDING_LOGIN) as Partial<PendingLogin> | null;
+        return typeof value?.webId === "string" && value.webId ? {webId: value.webId} : null;
+    }
+
+    async setPendingLogin(pending: PendingLogin | null): Promise<void> {
+        await this.put(KEY_PENDING_LOGIN, pending);
     }
 
     async getLastSyncedAt(): Promise<Date | null> {

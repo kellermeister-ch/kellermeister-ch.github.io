@@ -1,7 +1,7 @@
 import type {AuthService} from "../ports/AuthService.ts";
 import type {SyncService, SyncOutcome, SyncProgressListener} from "../ports/SyncService.ts";
 import type {ReadModelCache} from "../ports/ReadModelCache.ts";
-import type {AppStateStore} from "../ports/AppStateStore.ts";
+import {effectiveLoginWebId, type AppStateStore} from "../ports/AppStateStore.ts";
 import {IdentityNotAdoptedError, NotAuthenticatedError, PendingSwitchMismatchError} from "../errors.ts";
 
 /**
@@ -16,7 +16,9 @@ import {IdentityNotAdoptedError, NotAuthenticatedError, PendingSwitchMismatchErr
  * after it, an interrupted upload is an ordinary partial sync.
  *
  * Nothing is synced before the session's WebID has been adopted as this
- * device's identity: during a switch, the local data and the resolved Pod base
+ * device's identity — that is, before it is the login WebID recorded for the
+ * data WebID whose Pod is used (the two differ when the user typed one WebID
+ * and the identity provider authenticated another): during a switch, the local data and the resolved Pod base
  * may still belong to the previous identity (or a replacement may be half
  * recorded), and a sync started on login can race the switch.
  *
@@ -37,13 +39,15 @@ export class SynchronizeWithPod {
             throw new NotAuthenticatedError();
         }
         const sessionWebId = this.auth.getSession().webId;
-        const recordedWebId = await this.appState.getWebId();
-        if (recordedWebId !== sessionWebId) {
-            throw new IdentityNotAdoptedError(sessionWebId, recordedWebId);
+        const dataWebId = await this.appState.getWebId();
+        const loginWebId = await effectiveLoginWebId(this.appState);
+        if (!dataWebId || loginWebId !== sessionWebId) {
+            throw new IdentityNotAdoptedError(sessionWebId, loginWebId);
         }
         const pending = await this.appState.getPendingPodReplacement();
         if (pending) {
-            if (pending.webId !== sessionWebId) {
+            // The replacement is owed to the data WebID's Pod.
+            if (pending.webId !== dataWebId) {
                 throw new PendingSwitchMismatchError(sessionWebId, pending.webId);
             }
             try {

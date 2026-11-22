@@ -143,4 +143,52 @@ describe("SynchronizeWithPod", () => {
             expect(app.getPendingPodReplacement()).toEqual({webId: BOB, fromBase: OLD_BASE});
         });
     });
+
+    describe("data WebID vs login WebID", () => {
+        const CAROL = "https://carol.pod/profile#me";
+        const sessionOf = (webId: string): AuthService => ({
+            isLoggedIn: () => true,
+            getSession: () => ({isLoggedIn: true, webId, fetch}),
+        });
+
+        it("syncs data WebID A in a session authenticated as the recorded login WebID B", async () => {
+            const events: string[] = [];
+            const app = fakeAppState({webId: ALICE, loginWebId: BOB});
+            await expect(new SynchronizeWithPod(sessionOf(BOB), recordingSync(events), app.store).execute())
+                .resolves.toEqual({reconciled: 3});
+            expect(events).toEqual(["sync"]);
+        });
+
+        it("syncs nothing in a session of a WebID that is not the recorded login WebID", async () => {
+            const events: string[] = [];
+            const app = fakeAppState({webId: ALICE, loginWebId: BOB});
+            await expect(new SynchronizeWithPod(sessionOf(CAROL), recordingSync(events), app.store).execute())
+                .rejects.toBeInstanceOf(IdentityNotAdoptedError);
+            await expect(new SynchronizeWithPod(sessionOf(ALICE), recordingSync(events), app.store).execute())
+                .rejects.toBeInstanceOf(IdentityNotAdoptedError);
+            expect(events).toEqual([]);
+        });
+
+        it("a device that recorded only one WebID syncs its session as before", async () => {
+            const events: string[] = [];
+            const app = fakeAppState({webId: ALICE});
+            await new SynchronizeWithPod(sessionOf(ALICE), recordingSync(events), app.store).execute();
+            expect(events).toEqual(["sync"]);
+        });
+
+        it("completes a pending replacement owed to the data WebID in the login WebID's session", async () => {
+            const events: string[] = [];
+            const app = fakeAppState({webId: ALICE, loginWebId: BOB, pendingPodReplacement: {webId: ALICE, fromBase: OLD_BASE}});
+            await new SynchronizeWithPod(sessionOf(BOB), recordingSync(events), app.store).execute();
+            expect(events).toEqual([`replace:${OLD_BASE}`, "sync"]);
+            expect(app.getPendingPodReplacement()).toBeNull();
+        });
+
+        it("syncs nothing when no identity is recorded", async () => {
+            const events: string[] = [];
+            await expect(new SynchronizeWithPod(sessionOf(ALICE), recordingSync(events), fakeAppState().store).execute())
+                .rejects.toBeInstanceOf(IdentityNotAdoptedError);
+            expect(events).toEqual([]);
+        });
+    });
 });

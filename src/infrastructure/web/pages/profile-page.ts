@@ -70,14 +70,28 @@ class ProfilePage extends BasePage {
 
     async fetchUserProfile() {
         console.log("fetchUserProfile: session", this.session);
-        // The persisted WebID lets us show it even without a live session.
+        // The persisted (data) WebID lets us show it even without a live
+        // session. With a session, the profile shown is the data WebID's — whose
+        // Pod is used — even when the session is authenticated as another WebID.
         this.storedWebId = await this.cdi.getAppStateStore().getWebId();
-        if (this.session.info.webId != null) {
-            this.solidUserProfile = await fetchLoginUserProfile(this.session.info.webId);
+        const dataWebId = this.dataWebId();
+        if (this.session.info.webId != null && dataWebId) {
+            this.solidUserProfile = await fetchLoginUserProfile(dataWebId);
             console.log("fetchUserProfile: fetched login user profile", this.solidUserProfile);
         }
         this.numberOfBottles = await this.cdi.getKellermeisterService().countBottles();
         await this.loadCellars();
+    }
+
+    /** Whose data is used: the recorded data WebID, else the session's WebID. */
+    private dataWebId(): string | null {
+        return this.storedWebId ?? this.session.info.webId ?? null;
+    }
+
+    /** The session's WebID when it differs from the data WebID, else null. */
+    private differentLoginWebId(): string | null {
+        const loginWebId = this.session.info.webId;
+        return loginWebId && loginWebId !== this.dataWebId() ? loginWebId : null;
     }
 
     private async loadCellars() {
@@ -212,8 +226,14 @@ class ProfilePage extends BasePage {
                   </div>
                   <div class="group">
                       <label>WebID</label>
-                      <span class="value url">${this.session.info.webId ?? this.storedWebId}</span>
+                      <span class="value url">${this.dataWebId()}</span>
                   </div>
+                  ${this.differentLoginWebId() ? html`
+                      <div class="group">
+                          <label>Angemeldet als</label>
+                          <span class="value url">${this.differentLoginWebId()}</span>
+                      </div>
+                  ` : ''}
                   <div class="group">
                       <label>Storage</label>
                       <span class="value url">${this.solidUserProfile?.storageUrls}</span>

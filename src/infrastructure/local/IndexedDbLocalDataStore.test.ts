@@ -58,6 +58,8 @@ describe("IndexedDbLocalDataStore", () => {
         await appState.setWebId("https://alice.pod/profile#me");
         await appState.setLastSyncedAt(new Date("2026-08-20T10:00:00.000Z"));
         await appState.setSyncPending(true);
+        await appState.setLoginWebId("https://bob.pod/profile#me");
+        await appState.setPendingLogin({webId: "https://alice.pod/profile#me"});
         expect(await SoukaiCellar.all({from: `${BASE}cellars/`})).toHaveLength(1);
 
         await wipe.wipe();
@@ -66,6 +68,8 @@ describe("IndexedDbLocalDataStore", () => {
         expect(await new IndexedDbAppStateStore().getWebId()).toBeNull();
         expect(await new IndexedDbAppStateStore().getLastSyncedAt()).toBeNull();
         expect(await new IndexedDbAppStateStore().isSyncPending()).toBe(false);
+        expect(await new IndexedDbAppStateStore().getLoginWebId()).toBeNull();
+        expect(await new IndexedDbAppStateStore().getPendingLogin()).toBeNull();
         // The container base is unresolved again — in memory and in localStorage.
         expect(registry.get()).toBeNull();
         expect(registry.container("cellars")).toBeNull();

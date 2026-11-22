@@ -1,5 +1,5 @@
 import type {AuthService} from "../ports/AuthService.ts";
-import type {AppStateStore} from "../ports/AppStateStore.ts";
+import {effectiveLoginWebId, type AppStateStore} from "../ports/AppStateStore.ts";
 import type {ReconnectSync} from "./ReconnectSync.ts";
 
 /**
@@ -50,7 +50,8 @@ export class PendingSync {
         // A session that is not adopted as this device's identity yet (a WebID
         // switch is still being settled) cannot sync either; keep the request
         // for the run after the switch.
-        if (await this.appState.getWebId() !== this.auth.getSession().webId) {
+        if (!await this.appState.getWebId()
+            || await effectiveLoginWebId(this.appState) !== this.auth.getSession().webId) {
             return;
         }
         await this.appState.setSyncPending(false);
