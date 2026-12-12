@@ -11,6 +11,7 @@ import '../components/kellermeister-footer.ts';
 import '../components/bottle-component.ts';
 import type {Cellar} from "../../../domain/Cellar/Cellar.ts";
 import type {Bottle} from "../../../domain/Bottle/Bottle.ts";
+import {SEARCH_SYNTAX_HINT} from "../components/search-syntax-hint.ts";
 
 @customElement('search-page')
 class SearchPage extends BasePage {
@@ -71,7 +72,9 @@ class SearchPage extends BasePage {
                           @keydown="${(e: KeyboardEvent) => e.key === 'Escape' && this.handleSearchClose()}"
                           @search="${this.handleSearchClear}"
                           placeholder="Suchen..."
+                          aria-description="${SEARCH_SYNTAX_HINT}"
                       />
+                      <search-syntax-hint></search-syntax-hint>
                   </div>
               </div>
           ` : ''}

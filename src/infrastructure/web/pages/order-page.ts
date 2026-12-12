@@ -8,6 +8,7 @@ import '../components/kellermeister-footer.ts';
 import "../components/orders-component.ts";
 import {CDI} from "../../cdi/CDI.ts";
 import {ProductFilter} from "../../../domain/Product/ProductFilter";
+import {SEARCH_SYNTAX_HINT} from "../components/search-syntax-hint.ts";
 
 @customElement('order-page')
 class OrderPage extends BasePage {
@@ -139,7 +140,9 @@ class OrderPage extends BasePage {
                           @keydown="${(e: KeyboardEvent) => e.key === 'Escape' && this.handleSearchClose()}"
                           @search="${this.handleSearchClear}"
                           placeholder="Suchen..."
+                          aria-description="${SEARCH_SYNTAX_HINT}"
                       />
+                      <search-syntax-hint></search-syntax-hint>
                   </div>
               </div>
           ` : ''}

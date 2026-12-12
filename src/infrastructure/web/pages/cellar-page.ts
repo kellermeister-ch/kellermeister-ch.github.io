@@ -19,6 +19,7 @@ import type {Cellar} from "../../../domain/Cellar/Cellar.ts";
 import {CELLAR_UPDATED_EVENT} from "../events.ts";
 import pencilIcon from "../images/icons/pencil.svg?raw";
 import {formatBottleCount} from "../components/bottle-count-format.ts";
+import {SEARCH_SYNTAX_HINT} from "../components/search-syntax-hint.ts";
 
 @customElement('cellar-page')
 class CellarPage extends BasePage {
@@ -162,7 +163,9 @@ class CellarPage extends BasePage {
                           @keydown="${(e: KeyboardEvent) => e.key === 'Escape' && this.handleSearchClose()}"
                           @search="${this.handleSearchClear}"
                           placeholder="Suchen..."
+                          aria-description="${SEARCH_SYNTAX_HINT}"
                       />
+                      <search-syntax-hint></search-syntax-hint>
                   </div>
               </div>
           ` : ''}

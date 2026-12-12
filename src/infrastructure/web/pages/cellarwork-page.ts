@@ -14,6 +14,7 @@ import {ProductFilter} from "../../../domain/Product/ProductFilter";
 import type {Bottle} from "../../../domain/Bottle/Bottle.ts";
 import type {Cellar} from "../../../domain/Cellar/Cellar.ts";
 import {CELLAR_UPDATED_EVENT} from "../events.ts";
+import {SEARCH_SYNTAX_HINT} from "../components/search-syntax-hint.ts";
 
 @customElement('cellarwork-page')
 class CellarWorkPage extends BasePage {
@@ -290,7 +291,9 @@ class CellarWorkPage extends BasePage {
                           @keydown="${(e: KeyboardEvent) => e.key === 'Escape' && this.handleSearchClose()}"
                           @search="${this.handleSearchClear}"
                           placeholder="Suchen..."
+                          aria-description="${SEARCH_SYNTAX_HINT}"
                       />
+                      <search-syntax-hint></search-syntax-hint>
                   </div>
               </div>
             ` : ''}

@@ -1,7 +1,7 @@
 # product-text-filter Specification
 
 ## Purpose
-Defines how the free-text filter shared by the search, cellar, cellarwork and order pages matches products, ignoring case and diacritics in plain text, including the explicit "bis <year>" drinking-window query, the "ml <size>" bottle-size query, and the "top<N>" rating query.
+Defines how the free-text filter shared by the search, cellar, cellarwork and order pages matches products, ignoring case and diacritics in plain text, including the explicit "bis <year>" drinking-window query, the "ml <size>" bottle-size query, and the "top<N>" rating query, and the hint below the search input that explains the drinking-window and rating queries.
 
 ## Requirements
 
@@ -124,3 +124,18 @@ The text filter SHALL treat an entered text of the form `top<N>`, with N being 1
 #### Scenario: Case and whitespace variants
 - **WHEN** the user enters `TOP3`, `top 3` or `  Top   3  `
 - **THEN** the text is treated as the rating query for 3
+
+### Requirement: The search overlay explains the special query syntax
+Every search overlay SHALL show, directly below the search input, the hint text `"bis 2026" für Trinkfenster, "top 3" für Rating`. The hint SHALL be visible as soon as the overlay opens and SHALL stay visible while the user types. All search overlays SHALL show the same text.
+
+#### Scenario: Hint below the input
+- **WHEN** the user opens the search overlay on the search page
+- **THEN** the text `"bis 2026" für Trinkfenster, "top 3" für Rating` is shown below the search input
+
+#### Scenario: Same hint in a cellar
+- **WHEN** the user opens the search overlay in a cellar
+- **THEN** the same hint text is shown below the search input
+
+#### Scenario: Hint stays while typing
+- **WHEN** the user types "top 3" into the search input
+- **THEN** the hint is still shown
