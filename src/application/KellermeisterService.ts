@@ -427,6 +427,25 @@ export class KellermeisterService implements ReadModelCache {
     }
 
     /**
+     * Permanently delete `count` of the given bottles (one product row of the
+     * cellar page) — a count correction from the bottle-count dialog, not a
+     * disposal: nothing moves to Altglass, the product is kept. Refuses —
+     * deleting nothing — if any given bottle is not in `cellarId`.
+     */
+    async removeBottlesOfProduct(bottles: Bottle[], cellarId: string, count: number): Promise<void> {
+        if (!(count > 0)) {
+            return;
+        }
+        if (bottles.some(bottle => bottle.getCellar() !== cellarId)) {
+            throw new Error("removeBottlesOfProduct: all bottles must be in the given cellar");
+        }
+        for (const bottle of bottles.slice(-count)) {
+            await this.bottleRepository.delete(bottle);
+        }
+        this.cachedBottles = null;
+    }
+
+    /**
      * Permanently delete bottles from the Altglass cellar (swipe-to-delete on the
      * Altglass cellar page). Ratings stored on the bottles go with them; the
      * product is kept. Refuses — deleting nothing — if any bottle is elsewhere.

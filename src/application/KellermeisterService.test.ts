@@ -156,6 +156,56 @@ describe('KellermeisterService', () => {
         });
     });
 
+    describe('removeBottlesOfProduct', () => {
+        const inCellar = (cellarId: string) => ({ getCellar: () => cellarId } as unknown as Bottle);
+
+        it('deletes exactly count bottles of the row', async () => {
+            const { service, bottleRepo } = makeService();
+            const bottles = [inCellar('keller-a'), inCellar('keller-a'), inCellar('keller-a')];
+
+            await service.removeBottlesOfProduct(bottles, 'keller-a', 2);
+
+            expect(bottleRepo.delete).toHaveBeenCalledTimes(2);
+            expect(bottleRepo.delete).not.toHaveBeenCalledWith(bottles[0]);
+        });
+
+        it('deletes all bottles when count equals the row size', async () => {
+            const { service, bottleRepo } = makeService();
+            const bottles = [inCellar('keller-a'), inCellar('keller-a')];
+
+            await service.removeBottlesOfProduct(bottles, 'keller-a', 2);
+
+            bottles.forEach(bottle => expect(bottleRepo.delete).toHaveBeenCalledWith(bottle));
+        });
+
+        it('throws and deletes nothing if any bottle is in another cellar', async () => {
+            const { service, bottleRepo } = makeService();
+            const bottles = [inCellar('keller-a'), inCellar('keller-b')];
+
+            await expect(service.removeBottlesOfProduct(bottles, 'keller-a', 1)).rejects.toThrow(/cellar/);
+            expect(bottleRepo.delete).not.toHaveBeenCalled();
+        });
+
+        it('does nothing for zero or a negative count', async () => {
+            const { service, bottleRepo } = makeService();
+
+            await service.removeBottlesOfProduct([inCellar('keller-a')], 'keller-a', 0);
+            await service.removeBottlesOfProduct([inCellar('keller-a')], 'keller-a', -1);
+
+            expect(bottleRepo.delete).not.toHaveBeenCalled();
+        });
+
+        it('invalidates the bottle cache so the next read refetches', async () => {
+            const { service, bottleRepo } = makeService();
+            await service.getAllBottles();
+
+            await service.removeBottlesOfProduct([inCellar('keller-a')], 'keller-a', 1);
+            await service.getAllBottles();
+
+            expect(bottleRepo.fetchBottles).toHaveBeenCalledTimes(2);
+        });
+    });
+
     describe('addBottlesOfProduct', () => {
         function withFactory() {
             const deps = makeService();

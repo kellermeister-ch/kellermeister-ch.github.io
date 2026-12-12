@@ -8,7 +8,6 @@ ToDo
 - [ ] E: API Key für REST API
 - [ ] E: in Einkäufe soll auch ein Löschen sein
 - [ ] E: Hinweise für Suche, z.B. "bis 2026, top 3"
-- [ ] E: Anzahl Flaschen auch reduzieren im Dialog
 
 ### Prio 2
 
@@ -41,6 +40,7 @@ ToDo
 Done
 ---
 
+- [x] E: Anzahl Flaschen auch reduzierbar im Dialog
 - [x] E: nach der Suche ist das Layout kaputt (nicht reproduzierbar in macOS)
 - [x] E: Support für mehrere `solid:oidcIssuer` Triples in Solid Profil
 - [x] E: Suche mit "bereche" findet auch "Bérêche"
