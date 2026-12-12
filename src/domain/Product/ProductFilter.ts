@@ -105,12 +105,15 @@ export class ProductFilter {
                 const drinkingWindowYear = ProductFilter.parseDrinkingWindowYear(this.textFilter);
                 const bottleSizeMl = ProductFilter.parseBottleSizeMl(this.textFilter);
                 const rating = ProductFilter.parseRatingQuery(this.textFilter);
+                const priceRange = ProductFilter.parsePriceRange(this.textFilter);
                 if (drinkingWindowYear !== null) {
                     result = result && this.endsDrinkingWindowBy(drinkingWindowYear, product.getDrinkingWindowTo()?.getFullYear());
                 } else if (bottleSizeMl !== null) {
                     result = result && product.getVolumeMl() === bottleSizeMl;
                 } else if (rating !== null) {
                     result = result && (product.getRatings() ?? []).some(r => r.getValue() === rating);
+                } else if (priceRange !== null) {
+                    result = result && this.isPriceInRange(product.getPrice(), priceRange);
                 } else {
                     const text = ProductFilter.normalizeForSearch(this.textFilter);
                     result = result && (
@@ -164,6 +167,26 @@ export class ProductFilter {
     private static parseRatingQuery(text: string): number | null {
         const match = /^top\s*([1-3])$/i.exec(text.trim());
         return match ? Number(match[1]) : null;
+    }
+
+    // Parses "<min> - <max>" (e.g. "20 - 35", "19,50-30") and returns the limits in ascending
+    // order, or null for any other text. Decimals may use "." or ","; the currency is not part of it.
+    private static parsePriceRange(text: string): { min: number, max: number } | null {
+        const match = /^(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)$/.exec(text.trim());
+        if (!match) {
+            return null;
+        }
+        const first = Number(match[1].replace(',', '.'));
+        const second = Number(match[2].replace(',', '.'));
+        return { min: Math.min(first, second), max: Math.max(first, second) };
+    }
+
+    // Both limits are inclusive; a product without a price never matches.
+    private isPriceInRange(price: number | undefined, range: { min: number, max: number }): boolean {
+        if (typeof price !== 'number' || Number.isNaN(price)) {
+            return false;
+        }
+        return range.min <= price && price <= range.max;
     }
 
     private endsDrinkingWindowBy(year: number, drinkingWindowToYear: number | undefined): boolean {

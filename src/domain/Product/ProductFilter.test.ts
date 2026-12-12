@@ -15,6 +15,8 @@ function makeBottle(product: {
     trinkfensterBis?: Date;
     volumeMl?: number;
     ratings?: number[];
+    price?: number;
+    priceCurrency?: string;
 }): SoukaiProduct {
     return {
         getName: () => product.name,
@@ -28,6 +30,8 @@ function makeBottle(product: {
         getDrinkingWindowTo: () => product.trinkfensterBis,
         getVolumeMl: () => product.volumeMl,
         getRatings: () => (product.ratings ?? []).map((value) => ({ getValue: () => value })),
+        getPrice: () => product.price,
+        getPriceCurrency: () => product.priceCurrency,
     } as unknown as SoukaiProduct;
 }
 
@@ -458,6 +462,65 @@ describe('ProductFilter', () => {
             filter.isRed = true;
             expect(filter.filterProduct(makeBottle({ name: 'Bordeaux Rouge', weinfarbe: 'rot', trinkfensterBis: new Date(2030, 0, 1) }))).toBe(true);
             expect(filter.filterProduct(makeBottle({ name: 'Bordeaux Blanc', weinfarbe: 'weiss', trinkfensterBis: new Date(2030, 0, 1) }))).toBe(false);
+        });
+        describe('price range "<min> - <max>"', () => {
+            it('passes a price inside the range', () => {
+                filter.textFilter = '20 - 35';
+                expect(filter.filterProduct(makeBottle({ price: 28 }))).toBe(true);
+                expect(filter.filterProduct(makeBottle({ price: 50 }))).toBe(false);
+            });
+
+            it('includes both limits', () => {
+                filter.textFilter = '20 - 35';
+                expect(filter.filterProduct(makeBottle({ price: 20 }))).toBe(true);
+                expect(filter.filterProduct(makeBottle({ price: 35 }))).toBe(true);
+                expect(filter.filterProduct(makeBottle({ price: 19.95 }))).toBe(false);
+                expect(filter.filterProduct(makeBottle({ price: 35.1 }))).toBe(false);
+            });
+
+            it('accepts whitespace and decimal variants', () => {
+                const bottle = makeBottle({ price: 19.5 });
+                for (const text of ['19.50 - 35', '19,50-35', '  19 -35 ', '19.5-19.5']) {
+                    filter.textFilter = text;
+                    expect(filter.filterProduct(bottle), text).toBe(true);
+                }
+                filter.textFilter = '20-35';
+                expect(filter.filterProduct(bottle)).toBe(false);
+            });
+
+            it('does not search regular text fields', () => {
+                filter.textFilter = '20 - 35';
+                expect(filter.filterProduct(makeBottle({ name: 'Cuvée 20 - 35', price: 50 }))).toBe(false);
+            });
+
+            it('ignores the currency', () => {
+                filter.textFilter = '20 - 35';
+                expect(filter.filterProduct(makeBottle({ price: 25, priceCurrency: 'CHF' }))).toBe(true);
+                expect(filter.filterProduct(makeBottle({ price: 25, priceCurrency: 'EUR' }))).toBe(true);
+            });
+
+            it('never passes a product without a price', () => {
+                filter.textFilter = '0 - 1000';
+                expect(filter.filterProduct(makeBottle({ name: 'Ohne Preis' }))).toBe(false);
+                expect(filter.filterProduct(makeBottle({ price: Number.NaN }))).toBe(false);
+                expect(filter.filterProduct(makeBottle({ price: 0 }))).toBe(true);
+            });
+
+            it('swaps reversed limits', () => {
+                filter.textFilter = '35 - 20';
+                expect(filter.filterProduct(makeBottle({ price: 28 }))).toBe(true);
+            });
+
+            it('treats near-misses as plain text', () => {
+                const bottle = makeBottle({ name: 'Merlot', price: 28 });
+                for (const text of ['20 -', '- 35', '20 - 35 rot', '20 bis 35', '2020-2025 Merlot', '-5 - 30']) {
+                    filter.textFilter = text;
+                    expect(filter.filterProduct(bottle), text).toBe(false);
+                }
+                // Plain text still finds the name.
+                filter.textFilter = 'merlot';
+                expect(filter.filterProduct(bottle)).toBe(true);
+            });
         });
     });
 });

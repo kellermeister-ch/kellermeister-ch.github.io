@@ -3,15 +3,16 @@ import {customElement} from "lit/decorators.js";
 
 /**
  * The special text-filter queries, as shown below every search overlay's input.
- * Keep in sync with `ProductFilter` (`bis <year>`, `top <N>`).
+ * Keep in sync with `ProductFilter` (`bis <year>`, `top <N>`, `<min> - <max>`).
  */
 const BIS_EXAMPLE = '"bis 2026"';
 const TOP_EXAMPLE = '"top 3"';
+const PRICE_EXAMPLE = '"20-30"';
 
 /** Plain-text hint, also used as the search inputs' `aria-description`. */
-export const SEARCH_SYNTAX_HINT = `${BIS_EXAMPLE} für Trinkfenster, ${TOP_EXAMPLE} für Rating`;
+export const SEARCH_SYNTAX_HINT = `${BIS_EXAMPLE} für Trinkfenster, ${TOP_EXAMPLE} für Rating, ${PRICE_EXAMPLE} für Preis`;
 
-/** Muted one-line hint explaining the special search syntax. */
+/** Muted hint explaining the special search syntax. */
 @customElement("search-syntax-hint")
 class SearchSyntaxHint extends LitElement {
 
@@ -26,6 +27,11 @@ class SearchSyntaxHint extends LitElement {
             color: var(--km-text-muted, #8A8278);
         }
 
+        /* Keep each example with its label; wrap only between items. */
+        .item {
+            white-space: nowrap;
+        }
+
         .example {
             font-weight: 600;
             color: var(--km-text, #1A1917);
@@ -33,7 +39,7 @@ class SearchSyntaxHint extends LitElement {
     `;
 
     render() {
-        return html`<span class="example">${BIS_EXAMPLE}</span> für Trinkfenster, <span class="example">${TOP_EXAMPLE}</span> für Rating`;
+        return html`<span class="item"><span class="example">${BIS_EXAMPLE}</span> für Trinkfenster,</span> <span class="item"><span class="example">${TOP_EXAMPLE}</span> für Rating,</span> <span class="item"><span class="example">${PRICE_EXAMPLE}</span> für Preis</span>`;
     }
 }
 

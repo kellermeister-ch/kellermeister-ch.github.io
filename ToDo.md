@@ -8,6 +8,7 @@ ToDo
 - [ ] E: API Key für REST API
 - [ ] E: in Einkäufe soll auch ein Löschen sein
 
+
 ### Prio 2
 
 - [ ] Keller in Suche zu/aufklappbar machen
@@ -39,6 +40,7 @@ ToDo
 Done
 ---
 
+- [x] E: Suche nach Preis mit "20 - 35"
 - [x] E: Hinweise für Suche, z.B. "bis 2026, top 3"
 - [x] E: Anzahl Flaschen auch reduzierbar im Dialog
 - [x] E: nach der Suche ist das Layout kaputt (nicht reproduzierbar in macOS)
