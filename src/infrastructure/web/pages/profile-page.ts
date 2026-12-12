@@ -511,12 +511,12 @@ class ProfilePage extends BasePage {
                 .api-key-input {
                     width: 100%;
                     box-sizing: border-box;
-                    padding: 6px 10px;
+                    padding: 4px 10px;
                     border-radius: 8px;
                     border: 1px solid var(--km-border, #E4DFD7);
                     background: var(--km-bg, #F7F5F1);
                     font-family: var(--app-font-family-monospace);
-                    font-size: 12px;
+                    font-size: 16px;
                     color: var(--km-text, #1A1917);
                 }
 

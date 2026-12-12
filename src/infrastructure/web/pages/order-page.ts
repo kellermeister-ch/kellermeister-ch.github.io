@@ -95,7 +95,7 @@ class OrderPage extends BasePage {
                     border: 1.5px solid var(--km-border, #E4DFD7);
                     background: var(--km-bg, #F7F5F1);
                     font-family: var(--app-font-family, 'DM Sans', sans-serif);
-                    font-size: 15px;
+                    font-size: 16px;
                     color: var(--km-text, #1A1917);
                     outline: none;
                     transition: border-color 0.2s ease;

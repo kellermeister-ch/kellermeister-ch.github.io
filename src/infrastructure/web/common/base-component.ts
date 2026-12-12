@@ -44,6 +44,17 @@ export abstract class BaseComponent extends LitElement {
                 z-index: 1000;
             }
 
+            /*
+             * iOS Safari auto-zooms the page when a form control with a
+             * computed font-size below 16px receives focus, and does not zoom
+             * back out — leaving the fixed header/footer outside the viewport.
+             * Keep form controls at >= 16px. Component class rules override
+             * this, so they must respect the same minimum.
+             */
+            input, select, textarea {
+                font-size: max(16px, 1em);
+            }
+
             .button {
                 background-color: white;
             }

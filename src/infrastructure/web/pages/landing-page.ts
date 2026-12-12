@@ -860,13 +860,13 @@ class LandingPage extends BasePage {
                 .dialog-input {
                     width: 100%;
                     box-sizing: border-box;
-                    padding: 11px 14px;
+                    padding: 10px 14px;
                     border-radius: 8px;
                     border: 1.5px solid var(--km-border, #E4DFD7);
                     background: var(--km-bg, #F7F5F1);
                     color: var(--km-text, #1A1917);
                     font-family: var(--app-font-family, 'DM Sans', sans-serif);
-                    font-size: 14px;
+                    font-size: 16px;
                     outline: none;
                     transition: border-color 0.2s ease;
                 }

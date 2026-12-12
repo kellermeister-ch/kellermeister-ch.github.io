@@ -81,11 +81,11 @@ class ProductComponent extends BaseComponent {
 
                 .edit-input {
                     font-family: var(--app-font-family, 'DM Sans', sans-serif);
-                    font-size: 14px;
+                    font-size: 16px;
                     color: var(--km-text, #1A1917);
                     width: 100%;
                     box-sizing: border-box;
-                    padding: 4px 8px;
+                    padding: 2px 8px;
                     border: 1.5px solid var(--km-border, #E4DFD7);
                     border-radius: 6px;
                     background: var(--km-surface, white);
