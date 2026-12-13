@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures/auth';
 
 /** The search overlay explains the special query syntax below its input (openspec: product-text-filter). */
-const HINT = '"bis 2026" für Trinkfenster, "top 3" für Rating, "20-30" für Preis';
+const HINT = 'Trinkfenster: "bis 2026", Rating: "top 3", Preis: "20-30"';
 const SHOTS = process.env.E2E_SHOTS_DIR;
 
 async function expectHintBelow(page: Page, input: Locator, hint: Locator, shot: string): Promise<void> {

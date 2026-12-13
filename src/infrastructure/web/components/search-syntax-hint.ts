@@ -10,7 +10,7 @@ const TOP_EXAMPLE = '"top 3"';
 const PRICE_EXAMPLE = '"20-30"';
 
 /** Plain-text hint, also used as the search inputs' `aria-description`. */
-export const SEARCH_SYNTAX_HINT = `${BIS_EXAMPLE} für Trinkfenster, ${TOP_EXAMPLE} für Rating, ${PRICE_EXAMPLE} für Preis`;
+export const SEARCH_SYNTAX_HINT = `Trinkfenster: ${BIS_EXAMPLE}, Rating: ${TOP_EXAMPLE}, Preis: ${PRICE_EXAMPLE}`;
 
 /** Muted hint explaining the special search syntax. */
 @customElement("search-syntax-hint")
@@ -39,7 +39,7 @@ class SearchSyntaxHint extends LitElement {
     `;
 
     render() {
-        return html`<span class="item"><span class="example">${BIS_EXAMPLE}</span> für Trinkfenster,</span> <span class="item"><span class="example">${TOP_EXAMPLE}</span> für Rating,</span> <span class="item"><span class="example">${PRICE_EXAMPLE}</span> für Preis</span>`;
+        return html`<span class="item">Trinkfenster: <span class="example">${BIS_EXAMPLE}</span>,</span> <span class="item">Rating: <span class="example">${TOP_EXAMPLE}</span>,</span> <span class="item">Preis: <span class="example">${PRICE_EXAMPLE}</span></span>`;
     }
 }
 
